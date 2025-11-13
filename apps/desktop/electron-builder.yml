@@ -1,0 +1,21 @@
+appId: com.doctorapp.desktop
+productName: Doctor App
+directories:
+  buildResources: resources
+  output: release
+files:
+  - dist
+  - dist-electron
+win:
+  target:
+    - nsis
+  icon: resources/icon.ico
+mac:
+  target:
+    - dmg
+  icon: resources/icon.icns
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: resources/icon.png

@@ -1,0 +1,789 @@
+// This is your Prisma schema file for Multi-Tenant SaaS Platform
+// Documentation: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions", "views"]
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  extensions = [pgcrypto, pg_trgm]
+}
+
+// ============================================================================
+// CORE TENANT TABLES
+// ============================================================================
+
+model Tenant {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Basic Info
+  name      String   @db.VarChar(255)
+  slug      String   @unique @db.VarChar(100)
+  subdomain String?  @unique @db.VarChar(100)
+  customDomain String? @unique @map("custom_domain") @db.VarChar(255)
+
+  // Contact
+  email     String   @db.VarChar(255)
+  phone     String?  @db.VarChar(50)
+  address   String?  @db.Text
+  city      String?  @db.VarChar(100)
+  state     String?  @db.VarChar(100)
+  country   String   @default("IN") @db.VarChar(100)
+  pincode   String?  @db.VarChar(20)
+
+  // Branding
+  logoUrl   String?  @map("logo_url") @db.VarChar(500)
+  primaryColor String? @map("primary_color") @db.VarChar(7)
+  secondaryColor String? @map("secondary_color") @db.VarChar(7)
+
+  // Status
+  status    TenantStatus @default(ACTIVE)
+  trialEndsAt DateTime? @map("trial_ends_at") @db.Timestamp
+  subscriptionExpiresAt DateTime? @map("subscription_expires_at") @db.Timestamp
+
+  // Settings
+  settings  Json     @default("{}")
+  metadata  Json     @default("{}")
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamp
+  deletedAt DateTime? @map("deleted_at") @db.Timestamp
+
+  // Relations
+  users User[]
+  patients Patient[]
+  appointments Appointment[]
+  consultations Consultation[]
+  prescriptions Prescription[]
+  invoices ClinicalInvoice[]
+  subscription TenantSubscription?
+  usageLogs ModuleUsageLog[]
+  doctorProfiles DoctorProfile[]
+
+  @@index([slug])
+  @@index([subdomain])
+  @@index([status, deletedAt])
+  @@map("tenants")
+}
+
+enum TenantStatus {
+  ACTIVE
+  TRIAL
+  SUSPENDED
+  CANCELLED
+  DELETED
+}
+
+// ============================================================================
+// FEATURE FLAGS & SUBSCRIPTION
+// ============================================================================
+
+model Module {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Module Info
+  name          String   @unique @db.VarChar(100)
+  displayName   String   @map("display_name") @db.VarChar(255)
+  description   String?  @db.Text
+  category      String?  @db.VarChar(100)
+
+  // Module Config
+  isActive      Boolean  @default(true) @map("is_active")
+  requiresSetup Boolean  @default(false) @map("requires_setup")
+  dependencies  Json     @default("[]")
+
+  // Pricing
+  pricingModel  String?  @map("pricing_model") @db.VarChar(50)
+  basePrice     Decimal? @map("base_price") @db.Decimal(10,2)
+  usagePrice    Decimal? @map("usage_price") @db.Decimal(10,4)
+
+  // Features
+  features      Json     @default("[]")
+
+  // Metadata
+  icon          String?  @db.VarChar(100)
+  priority      Int      @default(0)
+  documentationUrl String? @map("documentation_url") @db.VarChar(500)
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+
+  @@map("modules")
+}
+
+model SubscriptionPlan {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Plan Info
+  name          String   @unique @db.VarChar(100)
+  displayName   String   @map("display_name") @db.VarChar(255)
+  description   String?  @db.Text
+
+  // Pricing
+  priceMonthly  Decimal  @map("price_monthly") @db.Decimal(10,2)
+  priceAnnual   Decimal? @map("price_annual") @db.Decimal(10,2)
+  currency      String   @default("USD") @db.VarChar(3)
+
+  // Limits
+  limits        Json     @default("{}")
+
+  // Modules
+  includedModules Json   @map("included_modules") @default("[]")
+  availableAddons Json   @map("available_addons") @default("[]")
+
+  // Features
+  features      Json     @default("[]")
+
+  // Status
+  isActive      Boolean  @default(true) @map("is_active")
+  isPublic      Boolean  @default(true) @map("is_public")
+
+  // Ordering
+  sortOrder     Int      @default(0) @map("sort_order")
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+
+  // Relations
+  subscriptions TenantSubscription[]
+
+  @@map("subscription_plans")
+}
+
+model TenantSubscription {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Relationships
+  tenantId      String   @unique @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planId        String   @map("plan_id") @db.Uuid
+  plan          SubscriptionPlan @relation(fields: [planId], references: [id])
+
+  // Status
+  status        SubscriptionStatus @default(ACTIVE)
+
+  // Billing
+  billingCycle  String   @default("monthly") @map("billing_cycle") @db.VarChar(20)
+  currentPeriodStart DateTime @map("current_period_start") @db.Date
+  currentPeriodEnd DateTime @map("current_period_end") @db.Date
+
+  // Trial
+  isTrial       Boolean  @default(false) @map("is_trial")
+  trialEndsAt   DateTime? @map("trial_ends_at") @db.Timestamp
+
+  // Enabled Modules
+  enabledModules Json    @default("{\"core\": {\"enabled\": true}}") @map("enabled_modules")
+
+  // Limits & Usage
+  limits        Json     @default("{}")
+  currentUsage  Json     @default("{}") @map("current_usage")
+
+  // Pricing
+  monthlyAmount Decimal  @map("monthly_amount") @db.Decimal(10,2)
+  addonAmount   Decimal  @default(0) @map("addon_amount") @db.Decimal(10,2)
+
+  // Payment
+  paymentMethodId String? @map("payment_method_id") @db.VarChar(255)
+  lastPaymentAt DateTime? @map("last_payment_at") @db.Timestamp
+  nextPaymentAt DateTime? @map("next_payment_at") @db.Timestamp
+
+  // Cancellation
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamp
+  cancellationReason String? @map("cancellation_reason") @db.Text
+  cancelAtPeriodEnd Boolean @default(false) @map("cancel_at_period_end")
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+
+  @@index([status])
+  @@index([nextPaymentAt])
+  @@map("tenant_subscriptions")
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+model ModuleUsageLog {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Relationship
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  moduleName    String   @map("module_name") @db.VarChar(100)
+
+  // Usage Info
+  usageType     String   @map("usage_type") @db.VarChar(100)
+  usageCount    Int      @default(1) @map("usage_count")
+  usageAmount   Decimal? @map("usage_amount") @db.Decimal(10,4)
+
+  // Context
+  userId        String?  @map("user_id") @db.Uuid
+  entityType    String?  @map("entity_type") @db.VarChar(100)
+  entityId      String?  @map("entity_id") @db.Uuid
+
+  // Metadata
+  metadata      Json     @default("{}")
+
+  // Timestamps
+  recordedAt    DateTime @default(now()) @map("recorded_at") @db.Timestamp
+
+  // Billing
+  billed        Boolean  @default(false)
+  billingPeriod DateTime? @map("billing_period") @db.Date
+  invoiceId     String?  @map("invoice_id") @db.Uuid
+
+  @@index([tenantId, billingPeriod])
+  @@index([tenantId, moduleName, billingPeriod])
+  @@index([recordedAt])
+  @@map("module_usage_logs")
+}
+
+// ============================================================================
+// USERS & AUTHENTICATION
+// ============================================================================
+
+model User {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Tenant
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // Basic Info
+  email         String   @db.VarChar(255)
+  passwordHash  String   @map("password_hash") @db.VarChar(255)
+  firstName     String   @map("first_name") @db.VarChar(100)
+  lastName      String   @map("last_name") @db.VarChar(100)
+
+  // Contact
+  phone         String?  @db.VarChar(50)
+  phoneVerified Boolean  @default(false) @map("phone_verified")
+
+  // Role
+  role          UserRole
+
+  // Status
+  status        UserStatus @default(ACTIVE)
+  emailVerified Boolean  @default(false) @map("email_verified")
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamp
+
+  // Profile
+  avatarUrl     String?  @map("avatar_url") @db.VarChar(500)
+  dateOfBirth   DateTime? @map("date_of_birth") @db.Date
+  gender        String?  @db.VarChar(20)
+
+  // Security
+  twoFactorEnabled Boolean @default(false) @map("two_factor_enabled")
+  twoFactorSecret String? @map("two_factor_secret") @db.VarChar(255)
+  lastLoginAt   DateTime? @map("last_login_at") @db.Timestamp
+  lastLoginIp   String?  @map("last_login_ip") @db.Inet
+  failedLoginAttempts Int @default(0) @map("failed_login_attempts")
+  lockedUntil   DateTime? @map("locked_until") @db.Timestamp
+
+  // Password Reset
+  resetToken    String?  @map("reset_token") @db.VarChar(255)
+  resetTokenExpires DateTime? @map("reset_token_expires") @db.Timestamp
+
+  // Metadata
+  metadata      Json     @default("{}")
+  preferences   Json     @default("{}")
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamp
+
+  // Relations
+  doctorProfile DoctorProfile?
+  doctorAppointments Appointment[] @relation("DoctorAppointments")
+  doctorConsultations Consultation[] @relation("DoctorConsultations")
+  doctorPrescriptions Prescription[] @relation("DoctorPrescriptions")
+
+  @@unique([email, tenantId, deletedAt])
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, role, deletedAt])
+  @@map("users")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  DOCTOR
+  RECEPTIONIST
+  PATIENT
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+model DoctorProfile {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Relationships
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId        String   @unique @map("user_id") @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Professional Info
+  registrationNumber String? @map("registration_number") @db.VarChar(100)
+  registrationYear Int? @map("registration_year")
+  specialization String?  @db.VarChar(255)
+  qualifications Json     @default("[]")
+
+  // Experience
+  yearsOfExperience Int? @map("years_of_experience")
+  languages     Json     @default("[\"en\"]")
+
+  // Consultation
+  consultationFee Decimal? @map("consultation_fee") @db.Decimal(10,2)
+  consultationDuration Int @default(15) @map("consultation_duration")
+  virtualConsultationFee Decimal? @map("virtual_consultation_fee") @db.Decimal(10,2)
+
+  // Bio
+  bio           String?  @db.Text
+  specializations Json   @default("[]")
+  services      Json     @default("[]")
+
+  // Public Profile
+  publicProfileEnabled Boolean @default(false) @map("public_profile_enabled")
+  profileSlug   String?  @map("profile_slug") @db.VarChar(100)
+  seoTitle      String?  @map("seo_title") @db.VarChar(255)
+  seoDescription String? @map("seo_description") @db.Text
+
+  // Ratings
+  averageRating Decimal  @default(0) @map("average_rating") @db.Decimal(3,2)
+  totalReviews  Int      @default(0) @map("total_reviews")
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+
+  @@index([tenantId])
+  @@index([profileSlug])
+  @@map("doctor_profiles")
+}
+
+// ============================================================================
+// PATIENTS
+// ============================================================================
+
+model Patient {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Tenant
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // User account (optional)
+  userId        String?  @map("user_id") @db.Uuid
+
+  // Basic Info
+  patientNumber String?  @map("patient_number") @db.VarChar(50)
+  firstName     String   @map("first_name") @db.VarChar(100)
+  middleName    String?  @map("middle_name") @db.VarChar(100)
+  lastName      String?  @map("last_name") @db.VarChar(100)
+
+  // Demographics
+  dateOfBirth   DateTime @map("date_of_birth") @db.Date
+  gender        String?  @db.VarChar(20)
+  bloodGroup    String?  @map("blood_group") @db.VarChar(5)
+
+  // Contact
+  email         String?  @db.VarChar(255)
+  phone         String   @db.VarChar(50)
+  alternatePhone String? @map("alternate_phone") @db.VarChar(50)
+
+  // Address
+  addressLine1  String?  @map("address_line1") @db.Text
+  addressLine2  String?  @map("address_line2") @db.Text
+  city          String?  @db.VarChar(100)
+  state         String?  @db.VarChar(100)
+  country       String   @default("IN") @db.VarChar(100)
+  pincode       String?  @db.VarChar(20)
+
+  // Emergency Contact
+  emergencyContactName String? @map("emergency_contact_name") @db.VarChar(255)
+  emergencyContactPhone String? @map("emergency_contact_phone") @db.VarChar(50)
+  emergencyContactRelation String? @map("emergency_contact_relation") @db.VarChar(100)
+
+  // Medical Info
+  allergies     Json     @default("[]")
+  chronicConditions Json @map("chronic_conditions") @default("[]")
+  currentMedications Json @map("current_medications") @default("[]")
+
+  // Profile
+  photoUrl      String?  @map("photo_url") @db.VarChar(500)
+
+  // Registration
+  registrationDate DateTime @default(now()) @map("registration_date") @db.Date
+  registrationSource String? @map("registration_source") @db.VarChar(100)
+  referredBy    String?  @map("referred_by") @db.VarChar(255)
+
+  // Status
+  status        PatientStatus @default(ACTIVE)
+
+  // Metadata
+  metadata      Json     @default("{}")
+  notes         String?  @db.Text
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamp
+
+  // Relations
+  appointments  Appointment[]
+  consultations Consultation[]
+  prescriptions Prescription[]
+  invoices      ClinicalInvoice[]
+
+  @@unique([tenantId, patientNumber, deletedAt])
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, phone, deletedAt])
+  @@index([tenantId, registrationDate])
+  @@map("patients")
+}
+
+enum PatientStatus {
+  ACTIVE
+  INACTIVE
+  DECEASED
+}
+
+// ============================================================================
+// APPOINTMENTS
+// ============================================================================
+
+model Appointment {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Tenant
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // Relationships
+  patientId     String   @map("patient_id") @db.Uuid
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId      String   @map("doctor_id") @db.Uuid
+  doctor        User     @relation("DoctorAppointments", fields: [doctorId], references: [id])
+
+  // Appointment Details
+  appointmentType AppointmentType @map("appointment_type")
+  appointmentDate DateTime @map("appointment_date") @db.Date
+  startTime     DateTime @map("start_time") @db.Time
+  endTime       DateTime @map("end_time") @db.Time
+  durationMinutes Int    @map("duration_minutes")
+
+  // Status
+  status        AppointmentStatus @default(SCHEDULED)
+
+  // Reason
+  chiefComplaint String? @map("chief_complaint") @db.Text
+  appointmentNotes String? @map("appointment_notes") @db.Text
+
+  // Check-in
+  checkedInAt   DateTime? @map("checked_in_at") @db.Timestamp
+  checkedOutAt  DateTime? @map("checked_out_at") @db.Timestamp
+
+  // Virtual Consultation
+  meetingLink   String?  @map("meeting_link") @db.VarChar(500)
+  meetingId     String?  @map("meeting_id") @db.VarChar(255)
+
+  // Payment
+  consultationFee Decimal? @map("consultation_fee") @db.Decimal(10,2)
+  paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
+  paidAt        DateTime? @map("paid_at") @db.Timestamp
+
+  // Cancellation
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamp
+  cancelledBy   String?  @map("cancelled_by") @db.Uuid
+  cancellationReason String? @map("cancellation_reason") @db.Text
+
+  // Rescheduling
+  rescheduledFrom String? @map("rescheduled_from") @db.Uuid
+  rescheduledTo String?   @map("rescheduled_to") @db.Uuid
+
+  // Metadata
+  metadata      Json     @default("{}")
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamp
+
+  // Relations
+  consultation  Consultation?
+
+  @@index([tenantId, deletedAt])
+  @@index([patientId, deletedAt])
+  @@index([doctorId, appointmentDate, deletedAt])
+  @@index([tenantId, appointmentDate, status])
+  @@map("appointments")
+}
+
+enum AppointmentType {
+  IN_PERSON
+  VIRTUAL
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  RESCHEDULED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+}
+
+// ============================================================================
+// CONSULTATIONS
+// ============================================================================
+
+model Consultation {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Tenant
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // Relationships
+  appointmentId String?  @unique @map("appointment_id") @db.Uuid
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id])
+  patientId     String   @map("patient_id") @db.Uuid
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId      String   @map("doctor_id") @db.Uuid
+  doctor        User     @relation("DoctorConsultations", fields: [doctorId], references: [id])
+
+  // Consultation Details
+  consultationDate DateTime @default(now()) @map("consultation_date") @db.Timestamp
+  consultationType ConsultationType @map("consultation_type")
+
+  // SOAP Notes
+  soapNotes     Json     @default("{}") @map("soap_notes")
+
+  // Vitals
+  vitals        Json     @default("{}")
+
+  // Chief Complaint
+  chiefComplaint String? @map("chief_complaint") @db.Text
+
+  // Diagnosis
+  diagnosis     Json     @default("[]")
+
+  // Notes
+  clinicalNotes String?  @map("clinical_notes") @db.Text
+  doctorNotes   String?  @map("doctor_notes") @db.Text
+
+  // AI Generated
+  aiGeneratedSummary String? @map("ai_generated_summary") @db.Text
+  aiConfidenceScore Decimal? @map("ai_confidence_score") @db.Decimal(3,2)
+
+  // Follow-up
+  followUpRequired Boolean @default(false) @map("follow_up_required")
+  followUpDays  Int?     @map("follow_up_days")
+  followUpNotes String?  @map("follow_up_notes") @db.Text
+
+  // Metadata
+  metadata      Json     @default("{}")
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+
+  // Relations
+  prescriptions Prescription[]
+
+  @@index([tenantId])
+  @@index([patientId, consultationDate])
+  @@index([doctorId, consultationDate])
+  @@map("consultations")
+}
+
+enum ConsultationType {
+  IN_PERSON
+  VIRTUAL
+  FOLLOW_UP
+}
+
+// ============================================================================
+// PRESCRIPTIONS
+// ============================================================================
+
+model Prescription {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Tenant
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // Relationships
+  consultationId String? @map("consultation_id") @db.Uuid
+  consultation  Consultation? @relation(fields: [consultationId], references: [id])
+  patientId     String   @map("patient_id") @db.Uuid
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId      String   @map("doctor_id") @db.Uuid
+  doctor        User     @relation("DoctorPrescriptions", fields: [doctorId], references: [id])
+
+  // Prescription Details
+  prescriptionDate DateTime @default(now()) @map("prescription_date") @db.Timestamp
+  prescriptionNumber String? @unique @map("prescription_number") @db.VarChar(100)
+
+  // Diagnosis
+  diagnosis     String?  @db.Text
+
+  // Instructions
+  generalInstructions String? @map("general_instructions") @db.Text
+
+  // Follow-up
+  followUpDate  DateTime? @map("follow_up_date") @db.Date
+
+  // Status
+  status        PrescriptionStatus @default(ACTIVE)
+
+  // Digital Signature
+  digitalSignature String? @map("digital_signature") @db.Text
+
+  // E-Prescription
+  qrCodeUrl     String?  @map("qr_code_url") @db.VarChar(500)
+  sentToPharmacy Boolean @default(false) @map("sent_to_pharmacy")
+  sentToPharmacyAt DateTime? @map("sent_to_pharmacy_at") @db.Timestamp
+
+  // Metadata
+  metadata      Json     @default("{}")
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+
+  // Relations
+  items         PrescriptionItem[]
+
+  @@index([tenantId])
+  @@index([patientId, prescriptionDate])
+  @@index([doctorId, prescriptionDate])
+  @@index([prescriptionNumber])
+  @@map("prescriptions")
+}
+
+enum PrescriptionStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model PrescriptionItem {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Relationship
+  prescriptionId String  @map("prescription_id") @db.Uuid
+  prescription  Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  // Medicine
+  medicineName  String   @map("medicine_name") @db.VarChar(500)
+  medicineId    String?  @map("medicine_id") @db.Uuid
+  genericName   String?  @map("generic_name") @db.VarChar(500)
+
+  // Dosage
+  dosage        String   @db.VarChar(100)
+  form          String?  @db.VarChar(50)
+
+  // Instructions
+  frequency     String   @db.VarChar(100)
+  duration      String   @db.VarChar(100)
+  timing        String?  @db.VarChar(100)
+  route         String?  @db.VarChar(50)
+
+  // Quantity
+  quantity      Int?
+  unit          String?  @db.VarChar(50)
+
+  // Special Instructions
+  instructions  String?  @db.Text
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+
+  @@index([prescriptionId])
+  @@map("prescription_items")
+}
+
+// ============================================================================
+// BILLING & INVOICES
+// ============================================================================
+
+model ClinicalInvoice {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // Tenant
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // Relationships
+  patientId     String   @map("patient_id") @db.Uuid
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointmentId String?  @map("appointment_id") @db.Uuid
+  consultationId String? @map("consultation_id") @db.Uuid
+
+  // Invoice Details
+  invoiceNumber String   @unique @map("invoice_number") @db.VarChar(100)
+  invoiceDate   DateTime @default(now()) @map("invoice_date") @db.Timestamp
+
+  // Amounts
+  subtotal      Decimal  @db.Decimal(10,2)
+  discountAmount Decimal @default(0) @map("discount_amount") @db.Decimal(10,2)
+  discountPercent Decimal @default(0) @map("discount_percent") @db.Decimal(5,2)
+  taxAmount     Decimal  @default(0) @map("tax_amount") @db.Decimal(10,2)
+  taxPercent    Decimal  @default(0) @map("tax_percent") @db.Decimal(5,2)
+  totalAmount   Decimal  @map("total_amount") @db.Decimal(10,2)
+
+  // Payment
+  amountPaid    Decimal  @default(0) @map("amount_paid") @db.Decimal(10,2)
+  paymentStatus InvoicePaymentStatus @default(PENDING) @map("payment_status")
+
+  // Notes
+  notes         String?  @db.Text
+
+  // Metadata
+  metadata      Json     @default("{}")
+
+  // Timestamps
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamp
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamp
+
+  @@index([tenantId, invoiceDate])
+  @@index([patientId, invoiceDate])
+  @@index([tenantId, paymentStatus])
+  @@map("clinical_invoices")
+}
+
+enum InvoicePaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+  REFUNDED
+}

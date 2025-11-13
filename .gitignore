@@ -1,0 +1,85 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Testing
+coverage/
+*.lcov
+.nyc_output
+
+# Next.js
+.next/
+out/
+build/
+dist/
+
+# Production
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Electron
+apps/desktop/dist/
+apps/desktop/release/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.venv
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Turbo
+.turbo
+
+# Prisma
+services/api/prisma/migrations/*
+!services/api/prisma/migrations/.gitkeep
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Docker
+docker-compose.override.yml
+
+# Medical data (IMPORTANT: Never commit patient data)
+**/patient-data/
+**/medical-records/
+**/phi/
+
+# Secrets and certificates
+*.pem
+*.key
+*.cert
+secrets/

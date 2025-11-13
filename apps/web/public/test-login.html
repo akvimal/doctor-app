@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Login</title>
+</head>
+<body>
+    <h1>Test Login</h1>
+    <button onclick="testLogin()">Click to Test Login</button>
+    <pre id="result"></pre>
+
+    <script>
+        async function testLogin() {
+            const resultEl = document.getElementById('result');
+            resultEl.textContent = 'Testing...';
+
+            try {
+                const response = await fetch('http://localhost:4000/api/v1/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Tenant-Id': 'demo-clinic'
+                    },
+                    body: JSON.stringify({
+                        email: 'admin@democlinic.com',
+                        password: 'password123'
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultEl.textContent = 'SUCCESS!\n\n' + JSON.stringify(data, null, 2);
+
+                    // Store tokens
+                    localStorage.setItem('accessToken', data.data.accessToken);
+                    localStorage.setItem('refreshToken', data.data.refreshToken);
+                    localStorage.setItem('tenantSlug', 'demo-clinic');
+
+                    alert('Login successful! Tokens saved. You can now go to /dashboard');
+                } else {
+                    resultEl.textContent = 'FAILED!\n\n' + JSON.stringify(data, null, 2);
+                }
+            } catch (error) {
+                resultEl.textContent = 'ERROR!\n\n' + error.message;
+            }
+        }
+    </script>
+</body>
+</html>

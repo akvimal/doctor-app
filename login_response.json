@@ -1,0 +1,21 @@
+{
+    "success": true,
+    "data": {
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGRlbW9jbGluaWMuY29tIiwic3ViIjoiM2ZjNjlhNTUtYjFiZi00NjU1LWI2M2MtNmI4ZGE2YmRjZTUxIiwicm9sZSI6IkFETUlOIiwidGVuYW50SWQiOiJlYWE5NzZmNy04YjdjLTQ2YjEtOTJjYi00YjYxN2FhYmVmYTkiLCJmZWF0dXJlcyI6eyJjb3JlIjp7ImVuYWJsZWQiOnRydWUsImVuYWJsZWRBdCI6IjIwMjUtMTEtMDdUMDM6Mzc6MDEuNTI0WiJ9fSwiaWF0IjoxNzYyNDg3MDU2LCJleHAiOjE3NjMwOTE4NTZ9.fHnxFXedVZZ4yGYGhiHxpUVSVBdo7pBR2VHweJhVT78",
+        "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGRlbW9jbGluaWMuY29tIiwic3ViIjoiM2ZjNjlhNTUtYjFiZi00NjU1LWI2M2MtNmI4ZGE2YmRjZTUxIiwicm9sZSI6IkFETUlOIiwidGVuYW50SWQiOiJlYWE5NzZmNy04YjdjLTQ2YjEtOTJjYi00YjYxN2FhYmVmYTkiLCJmZWF0dXJlcyI6eyJjb3JlIjp7ImVuYWJsZWQiOnRydWUsImVuYWJsZWRBdCI6IjIwMjUtMTEtMDdUMDM6Mzc6MDEuNTI0WiJ9fSwiaWF0IjoxNzYyNDg3MDU2LCJleHAiOjE3NjUwNzkwNTZ9.xmsydev87_pUbgQCXkN29Z9y-oBNQ5uq_pIz1XPtKQQ",
+        "user": {
+            "id": "3fc69a55-b1bf-4655-b63c-6b8da6bdce51",
+            "email": "admin@democlinic.com",
+            "firstName": "Admin",
+            "lastName": "User",
+            "role": "ADMIN",
+            "tenant": {
+                "id": "eaa976f7-8b7c-46b1-92cb-4b617aabefa9",
+                "name": "Demo Clinic",
+                "slug": "demo-clinic"
+            }
+        }
+    },
+    "timestamp": "2025-11-07T03:44:16.241Z",
+    "path": "/api/v1/auth/login"
+}

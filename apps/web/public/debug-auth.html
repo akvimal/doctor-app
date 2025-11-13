@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug Auth State</title>
+</head>
+<body>
+    <h1>Debug Auth State</h1>
+    <button onclick="checkState()">Check Auth State</button>
+    <button onclick="testAuthMe()">Test /auth/me</button>
+    <pre id="result"></pre>
+
+    <script>
+        function checkState() {
+            const resultEl = document.getElementById('result');
+            const state = {
+                accessToken: localStorage.getItem('accessToken'),
+                refreshToken: localStorage.getItem('refreshToken'),
+                tenantSlug: localStorage.getItem('tenantSlug'),
+                storageVersion: localStorage.getItem('storageVersion')
+            };
+            resultEl.textContent = 'LocalStorage State:\n\n' + JSON.stringify(state, null, 2);
+        }
+
+        async function testAuthMe() {
+            const resultEl = document.getElementById('result');
+            resultEl.textContent = 'Testing /auth/me...';
+
+            const token = localStorage.getItem('accessToken');
+            const tenantSlug = localStorage.getItem('tenantSlug');
+
+            if (!token || !tenantSlug) {
+                resultEl.textContent = 'ERROR: Missing token or tenantSlug!\n\n' +
+                    'Token: ' + (token ? 'exists' : 'missing') + '\n' +
+                    'TenantSlug: ' + (tenantSlug ? tenantSlug : 'missing');
+                return;
+            }
+
+            try {
+                const response = await fetch('http://localhost:4000/api/v1/auth/me', {
+                    headers: {
+                        'Authorization': 'Bearer ' + token,
+                        'X-Tenant-Id': tenantSlug
+                    }
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultEl.textContent = 'SUCCESS!\n\n' + JSON.stringify(data, null, 2);
+                } else {
+                    resultEl.textContent = 'FAILED! Status: ' + response.status + '\n\n' + JSON.stringify(data, null, 2);
+                }
+            } catch (error) {
+                resultEl.textContent = 'ERROR!\n\n' + error.message;
+            }
+        }
+
+        // Auto-check on load
+        window.onload = checkState;
+    </script>
+</body>
+</html>
